@@ -11,7 +11,7 @@ import {
   normalizeGlyphContours,
   resolveAspectSettings,
   type PreNormalizedSourceEntry,
-} from './src/engine/glyphMath';
+} from './src/engine/glyphMath.ts';
 import {
   ALPHANUMERIC_CHARS,
   BASIC_LATIN_CHARS,
@@ -22,7 +22,7 @@ import {
   type GlyphAspectSettings,
   type PreNormalizedGlyphPayload,
   type RegistrationMode,
-} from './src/engine/types';
+} from './src/engine/types.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

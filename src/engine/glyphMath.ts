@@ -1,5 +1,5 @@
 import opentype from 'opentype.js';
-import { computeFillDensityField, extractDensityContours } from './fillGhost';
+import { computeFillDensityField, extractDensityContours } from './fillGhost.ts';
 import type {
   BlendLayer,
   BlendMethod,
@@ -16,7 +16,7 @@ import type {
   PreNormalizedContour,
   PreNormalizedGlyphPayload,
   RegistrationMode,
-} from './types';
+} from './types.ts';
 
 export interface ParsedSourceGlyph {
   layer: BlendLayer;

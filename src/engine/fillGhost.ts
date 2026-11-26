@@ -1,4 +1,4 @@
-import type { GhostDensityField, Point2D } from './types';
+import type { GhostDensityField, Point2D } from './types.ts';
 
 function ringSignedArea(points: Point2D[]): number {
   const n = points.length;
