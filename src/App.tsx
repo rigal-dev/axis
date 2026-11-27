@@ -34,7 +34,7 @@ import {
   poolItemsToLayers,
 } from './services/fontLoader';
 
-const POOL_SIZE = 500;
+const POOL_SIZE = 1000;
 
 const DEFAULT_OVERLAY: OverlayVisibility = {
   showOverlay: true,
@@ -93,7 +93,7 @@ export default function App() {
 
   const removedFontIdsRef = useRef<Set<string>>(new Set());
 
-  // Sync Google open web font pool & poll while server finishes warming 500 fonts
+  // Sync Google open web font pool & poll while server finishes warming all fonts
   useEffect(() => {
     let cancelled = false;
     let pollTimer: ReturnType<typeof setTimeout> | null = null;

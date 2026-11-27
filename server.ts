@@ -99,11 +99,39 @@ function resolveCleanOutlineId(id: string): string {
   return id;
 }
 
-const fontBinaryCache = new Map<string, { contentType: string; data: Buffer }>();
-const parsedFontCache = new Map<string, opentype.Font>();
+// Bounded LRU map so loading ~2000 fonts doesn't exhaust the heap.
+class LruMap<K, V> extends Map<K, V> {
+  maxEntries: number;
+  constructor(maxEntries: number) {
+    super();
+    this.maxEntries = maxEntries;
+  }
+  override get(key: K): V | undefined {
+    const value = super.get(key);
+    if (value !== undefined) {
+      super.delete(key);
+      super.set(key, value);
+    }
+    return value;
+  }
+  override set(key: K, value: V): this {
+    if (super.has(key)) super.delete(key);
+    super.set(key, value);
+    if (this.size > this.maxEntries) {
+      const oldest = this.keys().next().value as K;
+      super.delete(oldest);
+    }
+    return this;
+  }
+}
+
+const fontBinaryCache = new LruMap<string, { contentType: string; data: Buffer }>(300);
+const parsedFontCache = new LruMap<string, opentype.Font>(48);
+// Keys of fonts that have parsed successfully at least once (never evicted; tiny).
+const readyFontKeys = new Set<string>();
 const inflightParseMap = new Map<string, Promise<opentype.Font | null>>();
 const failedFontKeys = new Set<string>();
-const normalizedGlyphCache = new Map<string, PreNormalizedGlyphPayload>();
+const normalizedGlyphCache = new LruMap<string, PreNormalizedGlyphPayload>(30000);
 
 async function getFullCatalog(): Promise<CatalogEntry[]> {
   if (cachedFullCatalog && Date.now() - catalogCacheTime < CATALOG_TTL_MS) {
@@ -286,6 +314,7 @@ async function getParsedFont(id: string, weight: number): Promise<opentype.Font 
       const ab = bin.data.buffer.slice(bin.data.byteOffset, bin.data.byteOffset + bin.data.byteLength);
       const font = opentype.parse(ab);
       parsedFontCache.set(key, font);
+      readyFontKeys.add(key);
       return font;
     } catch {
       failedFontKeys.add(key);
@@ -401,7 +430,7 @@ function buildDiversePool(catalog: CatalogEntry[], targetSize: number): CatalogE
 let poolWarming = false;
 let targetWarmPool: CatalogEntry[] = [];
 
-async function warmFontPool(size: number = 500) {
+async function warmFontPool(size: number = 1000) {
   if (poolWarming) return;
   poolWarming = true;
   try {
@@ -418,7 +447,7 @@ async function warmFontPool(size: number = 500) {
     const concurrency = 24;
     const queue = targetWarmPool.filter((item) => {
       const w = item.weights.includes(400) ? 400 : item.weights[0] || 400;
-      return !parsedFontCache.has(`${item.id}:${w}`);
+      return !readyFontKeys.has(`${item.id}:${w}`) && !failedFontKeys.has(`${item.id}:${w}`);
     });
 
     const worker = async () => {
@@ -441,7 +470,7 @@ async function startServer() {
   const PORT = Number(process.env.PORT) || 3000;
 
   // Start warming 500 Google open web fonts in background immediately
-  warmFontPool(500).catch(() => {});
+  warmFontPool(1000).catch(() => {});
 
   app.get('/api/fonts/catalog', async (_req, res) => {
     const catalog = await getFullCatalog();
@@ -453,7 +482,7 @@ async function startServer() {
   });
 
   app.get('/api/fonts/pool', async (req, res) => {
-    const requestedSize = Math.min(500, Math.max(16, Number(req.query.size || 500)));
+    const requestedSize = Math.min(2000, Math.max(16, Number(req.query.size || 1000)));
     const catalog = await getFullCatalog();
     const pool = buildDiversePool(catalog, requestedSize);
 
@@ -461,7 +490,7 @@ async function startServer() {
     const missingFromWarm = pool.filter((item) => {
       const w = item.weights.includes(400) ? 400 : item.weights[0] || 400;
       const key = `${item.id}:${w}`;
-      return !parsedFontCache.has(key) && !failedFontKeys.has(key);
+      return !readyFontKeys.has(key) && !failedFontKeys.has(key);
     });
     if (missingFromWarm.length > 0 && !poolWarming) {
       poolWarming = true;
@@ -483,7 +512,7 @@ async function startServer() {
     const readyIds: string[] = [];
     for (const item of pool) {
       const w = item.weights.includes(400) ? 400 : item.weights[0] || 400;
-      if (parsedFontCache.has(`${item.id}:${w}`)) {
+      if (readyFontKeys.has(`${item.id}:${w}`)) {
         readyIds.push(item.id);
       }
     }
@@ -527,24 +556,30 @@ async function startServer() {
         ? (req.body.fonts as Array<{ fontId: string; weight: number }>)
         : [];
 
-      // Load any missing requested fonts (bounded concurrency for fast response)
-      const toFetch = requested.filter(
-        (f) => !parsedFontCache.has(`${f.fontId}:${f.weight || 400}`)
-      );
-      if (toFetch.length > 0 && toFetch.length <= 24) {
-        await Promise.allSettled(toFetch.map((f) => getParsedFont(f.fontId, f.weight || 400)));
-      }
-
+      // Fonts already known-good re-parse cheaply from the binary/disk cache if evicted;
+      // unknown fonts are only fetched on demand when the request is small.
+      const allowFetchUnknown = requested.length <= 24;
       const glyphs: Record<string, PreNormalizedGlyphPayload> = {};
-      for (const reqFont of requested) {
-        const w = reqFont.weight || 400;
-        const parsed = parsedFontCache.get(`${reqFont.fontId}:${w}`);
-        if (!parsed) continue;
-        const extracted = extractNormalizedGlyph(reqFont.fontId, w, parsed, char, samplePoints);
-        if (extracted) {
-          glyphs[`${reqFont.fontId}:${w}`] = extracted;
+      const queue = [...requested];
+      const glyphWorker = async () => {
+        while (queue.length > 0) {
+          const reqFont = queue.shift();
+          if (!reqFont) break;
+          const w = reqFont.weight || 400;
+          const fkey = `${reqFont.fontId}:${w}`;
+          const cached = normalizedGlyphCache.get(`${reqFont.fontId}:${w}:${char}:${samplePoints}`);
+          if (cached) {
+            glyphs[fkey] = cached;
+            continue;
+          }
+          if (!readyFontKeys.has(fkey) && !allowFetchUnknown) continue;
+          const parsed = await getParsedFont(reqFont.fontId, w);
+          if (!parsed) continue;
+          const extracted = extractNormalizedGlyph(reqFont.fontId, w, parsed, char, samplePoints);
+          if (extracted) glyphs[fkey] = extracted;
         }
-      }
+      };
+      await Promise.all(Array.from({ length: 16 }, () => glyphWorker()));
 
       res.json({
         char,
@@ -617,22 +652,28 @@ async function startServer() {
       let descSum = 0;
       let count = 0;
 
-      for (const ch of chars) {
-        const entries: PreNormalizedSourceEntry[] = [];
-        for (const layer of activeLayers) {
-          const parsed = parsedFontCache.get(`${layer.fontId}:${layer.weight || 400}`);
+      // Font-major extraction: parse each font once (LRU may have evicted it), pull all chars.
+      const entriesByChar = new Map<string, PreNormalizedSourceEntry[]>();
+      for (const ch of chars) entriesByChar.set(ch, []);
+      const layerQueue = [...activeLayers];
+      const compileWorker = async () => {
+        while (layerQueue.length > 0) {
+          const layer = layerQueue.shift();
+          if (!layer) break;
+          const w = layer.weight || 400;
+          if (!readyFontKeys.has(`${layer.fontId}:${w}`)) continue;
+          const parsed = await getParsedFont(layer.fontId, w);
           if (!parsed) continue;
-          const payload = extractNormalizedGlyph(
-            layer.fontId,
-            layer.weight || 400,
-            parsed,
-            ch,
-            samplePoints
-          );
-          if (payload) {
-            entries.push({ layer, payload });
+          for (const ch of chars) {
+            const payload = extractNormalizedGlyph(layer.fontId, w, parsed, ch, samplePoints);
+            if (payload) entriesByChar.get(ch)?.push({ layer, payload });
           }
         }
+      };
+      await Promise.all(Array.from({ length: 8 }, () => compileWorker()));
+
+      for (const ch of chars) {
+        const entries = entriesByChar.get(ch) ?? [];
 
         if (entries.length === 0) continue;
         const charSettings = resolveAspectSettings(globalSettings, overrides, ch);
