@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: axis
+    runtime: docker
+    plan: starter
+    healthCheckPath: /
+    envVars:
+      - key: PORT
+        value: 8080
