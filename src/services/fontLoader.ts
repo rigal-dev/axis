@@ -5,6 +5,7 @@ import {
   type FontCatalogItem,
   type PreNormalizedGlyphPayload,
 } from '../engine/types';
+import { getFullCatalog, getGlyphs, getPool } from './browserBackend';
 
 export interface FontPoolResponse {
   totalCatalog: number;
@@ -29,21 +30,12 @@ const PINNED_DEFAULTS = new Set([
 
 export async function fetchFontCatalog(): Promise<FontCatalogItem[]> {
   if (catalogCache) return catalogCache;
-  const res = await fetch('/api/fonts/catalog');
-  if (!res.ok) {
-    throw new Error(`Failed to fetch font catalog (${res.status})`);
-  }
-  const data = (await res.json()) as { fonts: FontCatalogItem[] };
-  catalogCache = data.fonts || [];
+  catalogCache = await getFullCatalog();
   return catalogCache;
 }
 
 export async function fetchFontPool(size: number = 500): Promise<FontPoolResponse> {
-  const res = await fetch(`/api/fonts/pool?size=${encodeURIComponent(String(size))}`);
-  if (!res.ok) {
-    throw new Error(`Failed to load Google font pool (${res.status})`);
-  }
-  return (await res.json()) as FontPoolResponse;
+  return getPool(size);
 }
 
 export function poolItemsToLayers(
@@ -117,25 +109,7 @@ export async function fetchBatchGlyphVectors(
     return { glyphs: result, readyCount: result.size, warming: false };
   }
 
-  const res = await fetch('/api/fonts/glyphs', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      char,
-      samplePoints,
-      fonts: missing,
-    }),
-  });
-
-  if (!res.ok) {
-    return { glyphs: result, readyCount: result.size, warming: false };
-  }
-
-  const data = (await res.json()) as {
-    glyphs: Record<string, PreNormalizedGlyphPayload>;
-    readyCount: number;
-    warming: boolean;
-  };
+  const data = await getGlyphs(char, samplePoints, missing);
 
   for (const [k, payload] of Object.entries(data.glyphs || {})) {
     glyphVectorCache.set(`${k}:${char}:${samplePoints}`, payload);
