@@ -337,8 +337,10 @@ export async function getPool(size: number): Promise<BrowserPoolResponse> {
     warmedKey = warmKey;
     warming = true;
     const queue = pool.filter((i) => !readyFontKeys.has(`${i.id}:${defaultWeight(i)}`));
-    runPool(queue, 10, async (item) => {
+    runPool(queue, 6, async (item) => {
       await getParsedFont(item.id, defaultWeight(item));
+      // yield to the UI thread so the page stays responsive while fonts parse
+      await new Promise((r) => setTimeout(r, 0));
     }).finally(() => {
       warming = false;
     });

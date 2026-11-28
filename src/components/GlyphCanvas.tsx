@@ -253,6 +253,30 @@ export function GlyphCanvas({
     [visibleOverlays]
   );
 
+  // First-load build-in: source font outlines appear one by one over ~4s.
+  const [revealProgress, setRevealProgress] = useState(1);
+  const [revealStarted, setRevealStarted] = useState(false);
+  const corpusCount = corpusOverlays.length;
+  useEffect(() => {
+    if (revealStarted || corpusCount < 12) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    setRevealStarted(true);
+  }, [corpusCount, revealStarted]);
+  useEffect(() => {
+    if (!revealStarted) return;
+    const DURATION = 4500;
+    const start = performance.now();
+    let raf = 0;
+    setRevealProgress(0);
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / DURATION);
+      setRevealProgress(1 - Math.pow(1 - t, 1.8)); // ease-out
+      if (t < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [revealStarted]);
+
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const l of layers) {
@@ -386,8 +410,12 @@ export function GlyphCanvas({
     const cache = path2dCacheRef.current;
     if (cache.size > 1500) cache.clear();
 
-    for (const src of corpusOverlays) {
+    const revealCount = Math.ceil(corpusOverlays.length * revealProgress);
+    for (let i = 0; i < revealCount; i++) {
+      const src = corpusOverlays[i];
       if (!src.svgPath) continue;
+      // newest outlines fade in for a smoother build
+      ctx.globalAlpha = i > revealCount - 6 ? 0.14 * ((revealCount - i) / 6) : 0.14;
       let p2d = cache.get(src.svgPath);
       if (!p2d) {
         p2d = new Path2D(src.svgPath);
@@ -400,6 +428,7 @@ export function GlyphCanvas({
     blendMethod,
     blended.ghostField,
     corpusOverlays,
+    revealProgress,
     darkProof,
     fillCutoff,
     overlay.showOverlay,
