@@ -134,7 +134,7 @@ export default function App() {
         });
 
         if (res.warming) {
-          pollTimer = setTimeout(syncPool, 1400);
+          pollTimer = setTimeout(syncPool, 350);
         }
       } catch {
         if (!cancelled) {
@@ -376,6 +376,16 @@ export default function App() {
     [layers, readyFontIds]
   );
 
+  // Font-loading toast: counts fonts up as they load, lingers briefly when done.
+  const [loaderVisible, setLoaderVisible] = useState(true);
+  const loadTotal = layers.length;
+  const loadDone = !warming && loadTotal > 0;
+  useEffect(() => {
+    if (!loadDone) return;
+    const t = setTimeout(() => setLoaderVisible(false), 1800);
+    return () => clearTimeout(t);
+  }, [loadDone]);
+
   const activeFontCount = blendedGlyph.metrics.influencingFonts || readyFontCount;
   const modeSummary =
     blendMethod === '3d'
@@ -524,6 +534,29 @@ export default function App() {
         blendMethod={blendMethod}
         fillCutoff={fillCutoff}
       />
+
+      <div
+        role="status"
+        aria-live="polite"
+        className={`pointer-events-none fixed bottom-4 left-1/2 z-50 -translate-x-1/2 w-[min(92vw,320px)] rounded-xl border border-black/10 bg-white/90 px-4 py-2.5 shadow-lg backdrop-blur-sm transition-all duration-500 ${
+          loaderVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'
+        }`}
+      >
+        <div className="flex items-baseline justify-between text-[12px] font-medium text-[#141413]">
+          <span>{loadDone ? 'All fonts loaded' : 'Loading fonts…'}</span>
+          <span className="font-mono tabular-nums">
+            {loadDone
+              ? `${readyFontCount.toLocaleString()} ready`
+              : `${readyFontCount.toLocaleString()} / ${loadTotal > 0 ? loadTotal.toLocaleString() : '…'}`}
+          </span>
+        </div>
+        <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-black/10">
+          <div
+            className="h-full rounded-full bg-[#141413] transition-[width] duration-300"
+            style={{ width: `${loadTotal > 0 ? Math.min(100, (readyFontCount / loadTotal) * 100) : 0}%` }}
+          />
+        </div>
+      </div>
     </div>
   );
 }
