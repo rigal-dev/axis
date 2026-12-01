@@ -1681,7 +1681,8 @@ function buildFillGhostResult(
   blendedXHeight: number
 ): BlendedGlyphResult {
   const cutoff = Math.min(0.95, Math.max(0.05, fillCutoff));
-  const field = computeFillDensityField(activeSources, cutoff, 120);
+  // High-res grid when the field is drawn on the stage; lighter grid for bulk blends (matrix/export)
+  const field = computeFillDensityField(activeSources, cutoff, includeGhostField ? 300 : 140);
   const extracted = field ? extractDensityContours(field, cutoff, sampleCount) : [];
   const derivedContours = extracted.map((c) => applyAspectPipeline(c.points, aspectSettings));
 

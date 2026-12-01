@@ -355,13 +355,11 @@ export function GlyphCanvas({
 
       const img = octx.createImageData(gf.width, gf.height);
       const data = img.data;
-      const cutoff = Math.min(0.95, Math.max(0.05, gf.cutoff ?? fillCutoff));
-      const rMist = darkProof ? 248 : 110;
-      const gMist = darkProof ? 250 : 112;
-      const bMist = darkProof ? 252 : 118;
-      const rCore = darkProof ? 224 : 20;
-      const gCore = darkProof ? 242 : 34;
-      const bCore = darkProof ? 254 : 68;
+      // Constant ghost pattern: colour/opacity depend ONLY on density, never on the cutoff.
+      // (The cutoff only moves the outline stroke.) Soft violet mist -> deep ink core.
+      const lo = darkProof ? [96, 120, 214] : [138, 150, 232];
+      const hi = darkProof ? [236, 244, 255] : [18, 22, 64];
+      const mid = darkProof ? [150, 196, 255] : [72, 62, 168];
 
       for (let imgY = 0; imgY < gf.height; imgY++) {
         const fieldRow = gf.height - 1 - imgY;
@@ -369,27 +367,27 @@ export function GlyphCanvas({
         const dstRowOff = imgY * gf.width * 4;
         for (let c = 0; c < gf.width; c++) {
           const val = gf.values[srcOff + c];
-          if (val <= 0.005) continue;
-          const clamped = val > 1 ? 1 : val;
+          if (val <= 0.004) continue;
+          const t = val > 1 ? 1 : val;
+          const eased = t * t * (3 - 2 * t); // smoothstep
+          // two-stage gradient lo -> mid -> hi
+          const k = eased < 0.5 ? eased * 2 : (eased - 0.5) * 2;
+          const from = eased < 0.5 ? lo : mid;
+          const to = eased < 0.5 ? mid : hi;
           const idx = dstRowOff + c * 4;
-          if (clamped < cutoff) {
-            const mistRatio = clamped / Math.max(0.05, cutoff);
-            data[idx] = rMist;
-            data[idx + 1] = gMist;
-            data[idx + 2] = bMist;
-            data[idx + 3] = Math.round(mistRatio * 26);
-          } else {
-            const norm = (clamped - cutoff) / Math.max(0.05, 1 - cutoff);
-            data[idx] = rCore;
-            data[idx + 1] = gCore;
-            data[idx + 2] = bCore;
-            data[idx + 3] = Math.round(108 + Math.pow(norm, 0.72) * 140);
-          }
+          data[idx] = from[0] + (to[0] - from[0]) * k;
+          data[idx + 1] = from[1] + (to[1] - from[1]) * k;
+          data[idx + 2] = from[2] + (to[2] - from[2]) * k;
+          data[idx + 3] = Math.round(10 + Math.pow(t, 0.85) * 215);
         }
       }
       octx.putImageData(img, 0, 0);
 
       ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      // Soften the last of the grid stair-stepping: blur by ~0.8 field cell (device px).
+      const cellDevicePx = ((gf.maxX - gf.minX) / Math.max(1, gf.width - 1)) * scale * dpr;
+      ctx.filter = `blur(${Math.min(8, Math.max(0.5, cellDevicePx * 0.8)).toFixed(2)}px)`;
       ctx.drawImage(
         off,
         gf.minX,
@@ -397,6 +395,7 @@ export function GlyphCanvas({
         gf.maxX - gf.minX,
         gf.maxY - gf.minY
       );
+      ctx.filter = 'none';
       return;
     }
 
@@ -430,7 +429,6 @@ export function GlyphCanvas({
     corpusOverlays,
     revealProgress,
     darkProof,
-    fillCutoff,
     overlay.showOverlay,
     overlay.corpusCloud,
     stageSize,
