@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AspectDrawer } from './components/AspectDrawer';
 import { ExportModal } from './components/ExportModal';
 import { FontCatalogModal } from './components/FontCatalogModal';
 import { FontPoolDrawer } from './components/FontPoolDrawer';
@@ -9,7 +8,6 @@ import { SpecimenView } from './components/SpecimenView';
 import { TopBar, type WorkspaceTab } from './components/TopBar';
 import {
   blendPreNormalizedGlyph,
-  resolveAspectSettings,
   type PreNormalizedSourceEntry,
 } from './engine/glyphMath';
 import {
@@ -45,7 +43,14 @@ const DEFAULT_OVERLAY: OverlayVisibility = {
   metricGuides: true,
 };
 
+// Aspect controls were removed; the blend always uses the default aspect settings.
+const GLOBAL_SETTINGS: GlyphAspectSettings = DEFAULT_ASPECT_SETTINGS;
+const NO_OVERRIDES: CharacterOverrideMap = {};
+
 export default function App() {
+  const globalSettings = GLOBAL_SETTINGS;
+  const overrides = NO_OVERRIDES;
+  const effectiveSettings = GLOBAL_SETTINGS;
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('inspector');
   const [familyName, setFamilyName] = useState('AxisBlend Grotesk');
 
@@ -65,11 +70,6 @@ export default function App() {
   >(() => new Map());
 
   const [selectedChar, setSelectedChar] = useState('R');
-  const [editScope, setEditScope] = useState<'global' | 'char'>('global');
-  const [globalSettings, setGlobalSettings] = useState<GlyphAspectSettings>(
-    DEFAULT_ASPECT_SETTINGS
-  );
-  const [overrides, setOverrides] = useState<CharacterOverrideMap>({});
 
   const [registrationMode, setRegistrationMode] =
     useState<RegistrationMode>('baseline');
@@ -87,7 +87,6 @@ export default function App() {
   });
   const [reliefHeight, setReliefHeight] = useState(150);
   const [fontPoolOpen, setFontPoolOpen] = useState(false);
-  const [aspectDrawerOpen, setAspectDrawerOpen] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
 
@@ -263,80 +262,6 @@ export default function App() {
     setCatalogOpen(false);
   }, []);
 
-  const effectiveSettings = useMemo(
-    () => resolveAspectSettings(globalSettings, overrides, selectedChar),
-    [globalSettings, overrides, selectedChar]
-  );
-
-  const handleUpdateSettings = useCallback(
-    (patch: Partial<GlyphAspectSettings>) => {
-      if (editScope === 'global') {
-        setGlobalSettings((prev) => ({
-          serif: patch.serif ? { ...prev.serif, ...patch.serif } : prev.serif,
-          height: patch.height ? { ...prev.height, ...patch.height } : prev.height,
-          philosophy: patch.philosophy
-            ? { ...prev.philosophy, ...patch.philosophy }
-            : prev.philosophy,
-          geometricPrecision: patch.geometricPrecision
-            ? { ...prev.geometricPrecision, ...patch.geometricPrecision }
-            : prev.geometricPrecision,
-          strokeWeight: patch.strokeWeight
-            ? { ...prev.strokeWeight, ...patch.strokeWeight }
-            : prev.strokeWeight,
-        }));
-      } else {
-        setOverrides((prev) => {
-          const currentResolved = resolveAspectSettings(
-            globalSettings,
-            prev,
-            selectedChar
-          );
-          const updated: GlyphAspectSettings = {
-            serif: patch.serif
-              ? { ...currentResolved.serif, ...patch.serif }
-              : currentResolved.serif,
-            height: patch.height
-              ? { ...currentResolved.height, ...patch.height }
-              : currentResolved.height,
-            philosophy: patch.philosophy
-              ? { ...currentResolved.philosophy, ...patch.philosophy }
-              : currentResolved.philosophy,
-            geometricPrecision: patch.geometricPrecision
-              ? { ...currentResolved.geometricPrecision, ...patch.geometricPrecision }
-              : currentResolved.geometricPrecision,
-            strokeWeight: patch.strokeWeight
-              ? { ...currentResolved.strokeWeight, ...patch.strokeWeight }
-              : currentResolved.strokeWeight,
-          };
-          return {
-            ...prev,
-            [selectedChar]: updated,
-          };
-        });
-      }
-    },
-    [editScope, globalSettings, selectedChar]
-  );
-
-  const handleResetCharOverride = useCallback(() => {
-    setOverrides((prev) => {
-      const next = { ...prev };
-      delete next[selectedChar];
-      return next;
-    });
-  }, [selectedChar]);
-
-  const handleApplyCharToGlobal = useCallback(() => {
-    const resolved = resolveAspectSettings(globalSettings, overrides, selectedChar);
-    setGlobalSettings(resolved);
-    setOverrides((prev) => {
-      const next = { ...prev };
-      delete next[selectedChar];
-      return next;
-    });
-    setEditScope('global');
-  }, [globalSettings, overrides, selectedChar]);
-
   const blendedGlyph = useMemo(() => {
     const entries: PreNormalizedSourceEntry[] = [];
     for (const layer of layers) {
@@ -417,7 +342,6 @@ export default function App() {
           <GlyphCanvas
             selectedChar={selectedChar}
             onSelectChar={setSelectedChar}
-            isCustomizedChar={Boolean(overrides[selectedChar])}
             blended={blendedGlyph}
             layers={layers}
             readyFontCount={readyFontCount}
@@ -440,13 +364,7 @@ export default function App() {
             show3DCutoffSlice={true}
             enabledCategories={enabledCategories}
             onToggleCategory={handleToggleCategory}
-            editScope={editScope}
-            onChangeEditScope={setEditScope}
-            effectiveSettings={effectiveSettings}
-            onUpdateSettings={handleUpdateSettings}
-            onResetCharOverride={handleResetCharOverride}
             onOpenFontPool={() => setFontPoolOpen(true)}
-            onOpenAspects={() => setAspectDrawerOpen(true)}
             onOpenCatalog={() => setCatalogOpen(true)}
           />
         </div>
@@ -498,19 +416,6 @@ export default function App() {
           setFontPoolOpen(false);
           setCatalogOpen(true);
         }}
-      />
-
-      <AspectDrawer
-        isOpen={aspectDrawerOpen}
-        onClose={() => setAspectDrawerOpen(false)}
-        selectedChar={selectedChar}
-        editScope={editScope}
-        onChangeEditScope={setEditScope}
-        hasCharOverride={Boolean(overrides[selectedChar])}
-        effectiveSettings={effectiveSettings}
-        onUpdateSettings={handleUpdateSettings}
-        onResetCharOverride={handleResetCharOverride}
-        onApplyCharToGlobal={handleApplyCharToGlobal}
       />
 
       <FontCatalogModal

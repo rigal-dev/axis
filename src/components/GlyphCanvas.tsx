@@ -6,21 +6,18 @@ import {
   type BlendedGlyphResult,
   type BlendLayer,
   type BlendMethod,
-  type DesignPhilosophy,
   type FontCategory,
-  type GlyphAspectSettings,
   type OverlayVisibility,
   type RegistrationMode,
   type StageViewState,
 } from '../engine/types';
 import { GlyphVolume3D, type GlyphVolume3DHandle } from './GlyphVolume3D';
 
-type AccordionSection = 'blend' | 'aspects' | 'fonts';
+type AccordionSection = 'blend' | 'fonts';
 
 interface GlyphCanvasProps {
   selectedChar: string;
   onSelectChar: (char: string) => void;
-  isCustomizedChar: boolean;
   blended: BlendedGlyphResult;
   layers: BlendLayer[];
   readyFontCount: number;
@@ -43,13 +40,7 @@ interface GlyphCanvasProps {
   show3DCutoffSlice: boolean;
   enabledCategories: Record<FontCategory, boolean>;
   onToggleCategory: (category: FontCategory) => void;
-  editScope: 'global' | 'char';
-  onChangeEditScope: (scope: 'global' | 'char') => void;
-  effectiveSettings: GlyphAspectSettings;
-  onUpdateSettings: (patch: Partial<GlyphAspectSettings>) => void;
-  onResetCharOverride: () => void;
   onOpenFontPool: () => void;
-  onOpenAspects: () => void;
   onOpenCatalog: () => void;
 }
 
@@ -60,14 +51,6 @@ const REGISTRATION_OPTIONS: { mode: RegistrationMode; label: string; title: stri
   { mode: 'bbox-center', label: 'BBox Center', title: 'Glyph Bounding-Box Center' },
   { mode: 'upper-counter', label: 'Upper Counter', title: 'Register on Upper Interior Counter' },
   { mode: 'lower-counter', label: 'Lower Counter', title: 'Register on Lower Interior Counter' },
-];
-
-const PHILOSOPHIES: { id: DesignPhilosophy; label: string }[] = [
-  { id: 'balanced', label: 'Balanced' },
-  { id: 'humanist', label: 'Humanist' },
-  { id: 'swiss', label: 'Swiss' },
-  { id: 'inktrap', label: 'Ink-Trap' },
-  { id: 'didone', label: 'Didone' },
 ];
 
 const CATEGORY_CONTROLS: { key: FontCategory; label: string }[] = [
@@ -81,7 +64,6 @@ const CATEGORY_CONTROLS: { key: FontCategory; label: string }[] = [
 export function GlyphCanvas({
   selectedChar,
   onSelectChar,
-  isCustomizedChar,
   blended,
   layers,
   totalCatalogCount,
@@ -103,13 +85,7 @@ export function GlyphCanvas({
   show3DCutoffSlice,
   enabledCategories,
   onToggleCategory,
-  editScope,
-  onChangeEditScope,
-  effectiveSettings,
-  onUpdateSettings,
-  onResetCharOverride,
   onOpenFontPool,
-  onOpenAspects,
   onOpenCatalog,
 }: GlyphCanvasProps) {
   const [openSection, setOpenSection] = useState<AccordionSection | null>(null);
@@ -453,7 +429,6 @@ export function GlyphCanvas({
     ? 'bg-slate-100 text-[#111318] border-slate-100'
     : 'bg-[#141413] text-white border-[#141413]';
 
-  const { serif, height, philosophy, geometricPrecision, strokeWeight } = effectiveSettings;
   const activeZoomPercent = Math.round(zoom * 100);
 
   return (
@@ -1004,183 +979,6 @@ export function GlyphCanvas({
             )}
           </div>
 
-          {/* 3. ASPECTS */}
-          <div className={`border-b ${hairline}`}>
-            <button
-              type="button"
-              onClick={() => toggleSection('aspects')}
-              aria-expanded={openSection === 'aspects'}
-              className={`w-full py-2.5 px-1 flex items-center justify-between text-left cursor-pointer transition-colors ${textPrimary}`}
-            >
-              <span className="text-[11px] font-mono uppercase tracking-[0.14em] font-medium">
-                Aspects
-              </span>
-              {openSection === 'aspects' ? (
-                <Minus className={`w-3.5 h-3.5 ${textMuted}`} aria-hidden="true" />
-              ) : (
-                <Plus className={`w-3.5 h-3.5 ${textMuted}`} aria-hidden="true" />
-              )}
-            </button>
-
-            {openSection === 'aspects' && (
-              <div className="px-1 pb-3.5 pt-1 space-y-3">
-                <div className="flex items-center gap-1">
-                  <div role="group" aria-label="Aspect edit scope" className="grid grid-cols-2 gap-1 flex-1">
-                    <button
-                      type="button"
-                      onClick={() => onChangeEditScope('global')}
-                      aria-pressed={editScope === 'global'}
-                      className={`py-1 text-[11px] font-medium border transition-colors cursor-pointer ${
-                        editScope === 'global' ? chipActive : chipIdle
-                      }`}
-                    >
-                      Global
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onChangeEditScope('char')}
-                      aria-pressed={editScope === 'char'}
-                      className={`py-1 text-[11px] font-medium border transition-colors cursor-pointer ${
-                        editScope === 'char' ? chipActive : chipIdle
-                      }`}
-                    >
-                      Glyph &lsquo;{selectedChar}&rsquo;
-                    </button>
-                  </div>
-                  {isCustomizedChar && (
-                    <button
-                      type="button"
-                      onClick={onResetCharOverride}
-                      title={`Reset '${selectedChar}' to global`}
-                      className={`p-1.5 border cursor-pointer ${chipIdle}`}
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between text-[11px] mb-1">
-                    <label className={textMuted}>
-                      <input
-                        type="checkbox"
-                        checked={serif.enabled}
-                        onChange={(e) => onUpdateSettings({ serif: { ...serif, enabled: e.target.checked } })}
-                        className="mr-1.5 accent-blue-700 cursor-pointer"
-                      />
-                      Serif Flare
-                    </label>
-                    <span className={`font-mono tabular-nums ${textPrimary}`}>
-                      {Math.round(serif.intensity * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={150}
-                    step={5}
-                    disabled={!serif.enabled}
-                    value={Math.round(serif.intensity * 100)}
-                    onChange={(e) =>
-                      onUpdateSettings({ serif: { ...serif, intensity: Number(e.target.value) / 100 } })
-                    }
-                    className="w-full studio-slider"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between text-[11px] mb-1">
-                    <span className={textMuted}>Height Scale</span>
-                    <span className={`font-mono tabular-nums ${textPrimary}`}>
-                      {height.scale.toFixed(2)}×
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={75}
-                    max={130}
-                    step={1}
-                    value={Math.round(height.scale * 100)}
-                    onChange={(e) =>
-                      onUpdateSettings({ height: { ...height, enabled: true, scale: Number(e.target.value) / 100 } })
-                    }
-                    className="w-full studio-slider"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between text-[11px] mb-1">
-                    <span className={textMuted}>Stroke Weight</span>
-                    <span className={`font-mono tabular-nums ${textPrimary}`}>
-                      {strokeWeight.offset > 0 ? `+${strokeWeight.offset}` : strokeWeight.offset} UPM
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={-40}
-                    max={40}
-                    step={1}
-                    value={strokeWeight.offset}
-                    onChange={(e) =>
-                      onUpdateSettings({
-                        strokeWeight: { enabled: Number(e.target.value) !== 0, offset: Number(e.target.value) },
-                      })
-                    }
-                    className="w-full studio-slider"
-                  />
-                </div>
-
-                <div>
-                  <div className={`text-[10.5px] font-mono uppercase tracking-wider mb-1.5 ${textMuted}`}>
-                    Philosophy
-                  </div>
-                  <div className="flex flex-wrap gap-1">
-                    {PHILOSOPHIES.map((p) => {
-                      const active = philosophy.enabled && philosophy.mode === p.id;
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() =>
-                            onUpdateSettings({
-                              philosophy: { ...philosophy, enabled: true, mode: p.id },
-                            })
-                          }
-                          className={`px-2 py-1 text-[10.5px] font-medium border transition-colors cursor-pointer ${
-                            active ? chipActive : chipIdle
-                          }`}
-                        >
-                          {p.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <label className={`flex items-center justify-between text-[11.5px] cursor-pointer pt-0.5 ${textPrimary}`}>
-                  <span>Geometric Grid Snap</span>
-                  <input
-                    type="checkbox"
-                    checked={geometricPrecision.enabled}
-                    onChange={(e) =>
-                      onUpdateSettings({
-                        geometricPrecision: { ...geometricPrecision, enabled: e.target.checked },
-                      })
-                    }
-                    className="accent-blue-700 cursor-pointer"
-                  />
-                </label>
-
-                <button
-                  type="button"
-                  onClick={onOpenAspects}
-                  className={`w-full py-1.5 text-[11px] font-medium border transition-colors cursor-pointer ${chipIdle}`}
-                >
-                  Open Full Aspect Inspector
-                </button>
-              </div>
-            )}
-          </div>
           </aside>
         </div>
       </div>
