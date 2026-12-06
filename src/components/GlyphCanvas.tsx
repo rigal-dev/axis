@@ -13,7 +13,7 @@ import {
 } from '../engine/types';
 import { GlyphVolume3D, type GlyphVolume3DHandle } from './GlyphVolume3D';
 
-type AccordionSection = 'blend' | 'fonts';
+type AccordionSection = 'method' | 'blend' | 'registration' | 'fonts';
 
 interface GlyphCanvasProps {
   selectedChar: string;
@@ -414,6 +414,22 @@ export function GlyphCanvas({
     vbHeight,
   ]);
 
+  const renderSectionHeader = (id: AccordionSection, label: string) => (
+    <button
+      type="button"
+      onClick={() => toggleSection(id)}
+      aria-expanded={openSection === id}
+      className={`w-full py-2.5 px-1 flex items-center justify-between text-left cursor-pointer transition-colors ${textPrimary}`}
+    >
+      <span className="text-[11px] font-mono uppercase tracking-[0.14em] font-medium">{label}</span>
+      {openSection === id ? (
+        <Minus className={`w-3.5 h-3.5 ${textMuted}`} aria-hidden="true" />
+      ) : (
+        <Plus className={`w-3.5 h-3.5 ${textMuted}`} aria-hidden="true" />
+      )}
+    </button>
+  );
+
   const toggleSection = (section: AccordionSection) => {
     setOpenSection((curr) => (curr === section ? null : section));
   };
@@ -746,30 +762,12 @@ export function GlyphCanvas({
             aria-label="Typeface Controls"
             className={`relative z-10 pointer-events-auto w-full md:min-h-0 md:overflow-y-auto studio-scroll border-t ${hairline} bg-transparent`}
           >
-          {/* 1. BLEND */}
+          {/* Method */}
           <div className={`border-b ${hairline}`}>
-            <button
-              type="button"
-              onClick={() => toggleSection('blend')}
-              aria-expanded={openSection === 'blend'}
-              className={`w-full py-2.5 px-1 flex items-center justify-between text-left cursor-pointer transition-colors ${textPrimary}`}
-            >
-              <span className="text-[11px] font-mono uppercase tracking-[0.14em] font-medium">
-                Blend
-              </span>
-              {openSection === 'blend' ? (
-                <Minus className={`w-3.5 h-3.5 ${textMuted}`} aria-hidden="true" />
-              ) : (
-                <Plus className={`w-3.5 h-3.5 ${textMuted}`} aria-hidden="true" />
-              )}
-            </button>
-
-            {openSection === 'blend' && (
+            {renderSectionHeader('method', 'Method')}
+            {openSection === 'method' && (
               <div className="px-1 pb-3.5 pt-1 space-y-3.5">
                 <div>
-                  <div className={`text-[10.5px] font-mono uppercase tracking-wider mb-1.5 ${textMuted}`}>
-                    Method
-                  </div>
                   <div role="group" aria-label="Blend version" className="grid grid-cols-3 gap-1">
                     {(
                       [
@@ -796,6 +794,15 @@ export function GlyphCanvas({
                   </div>
                 </div>
 
+              </div>
+            )}
+          </div>
+
+          {/* Blend */}
+          <div className={`border-b ${hairline}`}>
+            {renderSectionHeader('blend', 'Blend')}
+            {openSection === 'blend' && (
+              <div className="px-1 pb-3.5 pt-1 space-y-3.5">
                 {blendMethod !== '3d' && (
                   <div className="flex items-center justify-between">
                     <span className={`text-[11px] ${textMuted}`}>Fill Shape</span>
@@ -861,10 +868,16 @@ export function GlyphCanvas({
                   </div>
                 )}
 
+              </div>
+            )}
+          </div>
+
+          {/* Registration */}
+          <div className={`border-b ${hairline}`}>
+            {renderSectionHeader('registration', 'Registration')}
+            {openSection === 'registration' && (
+              <div className="px-1 pb-3.5 pt-1 space-y-3.5">
                 <div>
-                  <div className={`text-[10.5px] font-mono uppercase tracking-wider mb-1.5 ${textMuted}`}>
-                    Registration
-                  </div>
                   <div
                     role="group"
                     aria-label="Overlay and blend registration"
